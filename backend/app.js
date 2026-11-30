@@ -185,6 +185,7 @@ app.post('/api/accounts/forgotPassword', UserController.forgotPassword);
 app.post('/api/accounts/resetPassword', UserController.resetPassword);
 
 app.get('/api/leaderboard', UserController.getLeaderboard);
+app.get('/api/notifications', UserController.getNotifications);
 
 // Start a new Seven-Card Stud game
 app.post('/api/tables/:tableId/start', GameController.startGame);

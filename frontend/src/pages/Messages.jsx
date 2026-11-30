@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useNotifications } from '../context/NotificationContext';
 import './Messages.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function Messages() {
+  const { refreshNotifications } = useNotifications();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedFriendId = searchParams.get('friend') || '';
   const [currentUserId, setCurrentUserId] = useState('');
@@ -83,6 +85,7 @@ function Messages() {
         }
         if (!cancelled) {
           setMessages(data);
+          refreshNotifications();
         }
       } catch (loadError) {
         console.error('Could not load conversation:', loadError);
@@ -97,7 +100,7 @@ function Messages() {
     return () => {
       cancelled = true;
     };
-  }, [currentUserId, selectedFriendId]);
+  }, [currentUserId, selectedFriendId, refreshNotifications]);
 
   useEffect(() => {
     if (

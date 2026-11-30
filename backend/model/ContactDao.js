@@ -38,3 +38,7 @@ const ContactModel = mongoose.model('Contact', ContactSchema);
 exports.createContact = async function (contactData) {
   return await ContactModel.create(contactData);
 };
+
+exports.countUnread = async function () {
+  return await ContactModel.countDocuments({ Status: 'Unread' });
+};

@@ -1,11 +1,13 @@
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useNotifications } from '../context/NotificationContext';
 import './Friends.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function Friends() {
+  const { refreshNotifications } = useNotifications();
   const [currentUserId, setCurrentUserId] = useState('');
   const [checkingLogin, setCheckingLogin] = useState(true);
   const [activeTab, setActiveTab] = useState('friends');
@@ -111,6 +113,8 @@ function Friends() {
           setFriends(friendsData);
           setRequests(requestsData);
           setSentRequests(sentData);
+          refreshNotifications();
+          refreshNotifications();
         }
       } catch (err) {
         console.error(err);
@@ -126,7 +130,7 @@ function Friends() {
     return () => {
       cancelled = true;
     };
-  }, [currentUserId]);
+  }, [currentUserId, refreshNotifications]);
 
   // Refresh friend data after an action.
   async function refreshFriendData() {
