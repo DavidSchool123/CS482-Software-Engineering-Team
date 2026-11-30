@@ -26,6 +26,10 @@
 
 .admin-dashboard-sidebar {
   overflow: hidden;
+  border: 1px solid #291b47;
+  border-radius: 14px;
+  background: #291b47;
+  box-shadow: 0 8px 28px rgba(47, 23, 76, 0.07);
 }
 
 .admin-dashboard-sidebar nav {
@@ -34,26 +38,32 @@
 }
 
 .admin-dashboard-nav-item {
-  padding: 13px 16px;
+  margin: 4px 8px;
+  padding: 13px 14px;
   border: 0;
-  border-bottom: 1px solid var(--profile-soft-border);
+  border-radius: 9px;
   background: transparent;
-  color: var(--profile-text);
+  color: #d8c9eb;
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
 }
 
-.admin-dashboard-nav-item:last-child {
-  border-bottom: 0;
+.admin-dashboard-nav-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
 }
 
-.admin-dashboard-nav-item:hover,
-.admin-dashboard-nav-item.active {
-  background: #e7e5e5;
+.admin-dashboard-nav-item.active,
+.admin-dashboard-nav-item.active:hover {
+  background: #7130b4;
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .admin-dashboard-nav-item:focus-visible,
@@ -1158,8 +1168,6 @@
 
   .admin-dashboard-nav-item {
     flex: 0 0 auto;
-    border-right: 1px solid var(--profile-soft-border);
-    border-bottom: 0;
   }
 
   .admin-metrics-grid {
