@@ -19,6 +19,7 @@ function createMessageSockets(server, sessionMiddleware) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const conversations = new Map();
   const gameChats = new Map();
+  const notificationClients = new Map();
 
   function rejectUpgrade(socket, statusCode, statusText) {
     socket.write(
@@ -190,8 +191,35 @@ function createMessageSockets(server, sessionMiddleware) {
   }
 
   const unsubscribe = MessageEvents.subscribe((event) => {
+    let notifiedUserId = null;
+    if (event.type === 'message-created') {
+      notifiedUserId = event.userB?.toString();
+    } else if (
+      event.type === 'friend-request-created' ||
+      event.type === 'friend-request-updated'
+    ) {
+      notifiedUserId = event.userId?.toString();
+    }
+    if (notifiedUserId) {
+      const clients = notificationClients.get(notifiedUserId);
+      for (const client of clients?.keys() || []) {
+        sendJson(client, { type: 'notifications-updated' });
+      }
+    }
+    if (event.type === 'contact-created') {
+      for (const clients of notificationClients.values()) {
+        for (const client of clients.keys()) {
+          sendJson(client, { type: 'notifications-updated' });
+        }
+      }
+    }
+
     if (event.type === 'user-logged-out') {
       const loggedOutUserId = String(event.userId);
+      for (const client of notificationClients.get(loggedOutUserId)?.keys() || []) {
+        client.close(4002, 'Session ended');
+      }
+      notificationClients.delete(loggedOutUserId);
       for (const [key, members] of conversations) {
         for (const [client, userId] of members) {
           if (userId === loggedOutUserId) {
@@ -229,7 +257,8 @@ function createMessageSockets(server, sessionMiddleware) {
     }
 
     const isGameChat = url.pathname === '/ws/game-chat';
-    if (!isGameChat && url.pathname !== '/ws/messages') {
+    const isNotifications = url.pathname === '/ws/notifications';
+    if (!isGameChat && !isNotifications && url.pathname !== '/ws/messages') {
       rejectUpgrade(socket, 404, 'Not Found');
       return;
     }
@@ -239,8 +268,10 @@ function createMessageSockets(server, sessionMiddleware) {
       return;
     }
 
-    const id = url.searchParams.get(isGameChat ? 'gameId' : 'friendId');
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    const id = isNotifications
+      ? null
+      : url.searchParams.get(isGameChat ? 'gameId' : 'friendId');
+    if (!isNotifications && !mongoose.Types.ObjectId.isValid(id)) {
       rejectUpgrade(socket, 400, 'Bad Request');
       return;
     }
@@ -253,6 +284,24 @@ function createMessageSockets(server, sessionMiddleware) {
       }
 
       const userId = request.session.userId;
+      if (isNotifications) {
+        sockets.handleUpgrade(request, socket, head, (client) => {
+          const key = String(userId);
+          const clients = notificationClients.get(key) || new Map();
+          clients.set(client, true);
+          notificationClients.set(key, clients);
+          sendJson(client, { type: 'notifications-ready' });
+          client.on('close', () => {
+            const current = notificationClients.get(key);
+            current?.delete(client);
+            if (current?.size === 0) {
+              notificationClients.delete(key);
+            }
+          });
+        });
+        return;
+      }
+
       if (isGameChat) {
         sockets.handleUpgrade(request, socket, head, (client) => {
           connectToGameChat(client, id, userId).catch((error) => {

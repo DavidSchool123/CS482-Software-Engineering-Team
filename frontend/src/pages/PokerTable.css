@@ -1359,3 +1359,21 @@
 /* Completed showdown: five cards that form each winning hand. */
 .stud-felt .stud-hole-cards .stud-card.stud-winning-five-card { z-index: 8; border-color: #f4c95d; box-shadow: 0 0 0 2px rgba(244,201,93,.35), 0 0 13px rgba(244,201,93,.65); }
 .stud-felt .stud-hole-cards .stud-card.stud-other-card { opacity: .48; filter: saturate(.6); }
+.stud-chat-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stud-chat-unread-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}

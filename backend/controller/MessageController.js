@@ -59,6 +59,10 @@ async function getConversation(req, res) {
   }
 
   try {
+    await MessageDao.markConversationRead(
+      userId,
+      new mongoose.Types.ObjectId(friendId),
+    );
     const messages = await MessageDao.listConversation(
       userId,
       new mongoose.Types.ObjectId(friendId),

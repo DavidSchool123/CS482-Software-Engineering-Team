@@ -1,5 +1,6 @@
 
 const ContactDao = require('../model/ContactDao');
+const MessageEvents = require('../service/MessageEvents');
 
 exports.submitContact = async (req, res) => {
   try {
@@ -44,6 +45,7 @@ exports.submitContact = async (req, res) => {
       Subject: subject.trim(),
       Message: message.trim(),
     });
+    MessageEvents.publish({ type: 'contact-created' });
 
     return res.status(201).json({
       message: 'Your message has been submitted successfully.',

@@ -3,8 +3,11 @@ const TableDao = require('../model/TableDao');
 const GameDao = require('../model/GameDao');
 const passUtil = require('../util/PasswordUtil.js');
 const crypto = require('node:crypto');
+const mongoose = require('mongoose');
 const MessageEvents = require('../service/MessageEvents');
 const { sendEmail } = require('../service/EmailService');
+const MessageDao = require('../model/MessageDao');
+const ContactDao = require('../model/ContactDao');
 
 async function userCreateUpdate(req, res) {
   let username = req.body.username;
@@ -779,6 +782,35 @@ async function searchUsers(req, res) {
   }
 }
 
+async function getNotifications(req, res) {
+  const userId = req.session?.userId;
+  if (!userId) {
+    return res.status(401).json({ message: 'You must be logged in.' });
+  }
+
+  try {
+    const requests = await UserDao.getFriendRequests(userId);
+    const unreadMessages = await MessageDao.countUnread(
+      new mongoose.Types.ObjectId(userId),
+    );
+    const user = await UserDao.findById(userId);
+    const unreadContactMessages = user?.isAdmin
+      ? await ContactDao.countUnread()
+      : 0;
+
+    return res.status(200).json({
+      friendRequests: requests.length,
+      unreadMessages,
+      unreadContactMessages,
+    });
+  } catch (error) {
+    console.error('Notification summary failed:', error);
+    return res.status(500).json({
+      message: 'Unable to load notifications.',
+    });
+  }
+}
+
 // Send a friend request
 async function sendFriendRequest(req, res) {
   try {
@@ -791,6 +823,10 @@ async function sendFriendRequest(req, res) {
     }
 
     const result = await UserDao.sendFriendRequest(senderId, receiverId);
+    MessageEvents.publish({
+      type: 'friend-request-created',
+      userId: receiverId,
+    });
 
     res.status(201).json(result);
   } catch (error) {
@@ -830,6 +866,10 @@ async function respondToFriendRequest(req, res) {
       requestId,
       action,
     );
+    MessageEvents.publish({
+      type: 'friend-request-updated',
+      userId,
+    });
 
     res.status(200).json(result);
   } catch (error) {
@@ -1012,4 +1052,5 @@ module.exports = {
   adminUpdateUser,
   getAdminTable,
   getAdminUserDetails,
+  getNotifications,
 };

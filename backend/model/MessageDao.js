@@ -18,6 +18,10 @@ const messageSchema = new mongoose.Schema(
       trim: true,
       maxlength: 2000,
     },
+    readByRecipient: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -108,11 +112,31 @@ async function deleteConversation(userId, friendId) {
   });
 }
 
+async function countUnread(userId) {
+  return Message.countDocuments({
+    recipient: userId,
+    readByRecipient: false,
+  });
+}
+
+async function markConversationRead(userId, friendId) {
+  await Message.updateMany(
+    {
+      sender: friendId,
+      recipient: userId,
+      readByRecipient: false,
+    },
+    { $set: { readByRecipient: true } },
+  );
+}
+
 Message.listConversation = listConversation;
 Message.requireFriends = requireFriends;
 Message.createMessage = createMessage;
 Message.updateMessage = updateMessage;
 Message.deleteMessage = deleteMessage;
 Message.deleteConversation = deleteConversation;
+Message.countUnread = countUnread;
+Message.markConversationRead = markConversationRead;
 
 module.exports = Message;

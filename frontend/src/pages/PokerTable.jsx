@@ -18,6 +18,7 @@ import {
 import PlayingCard from '../components/PlayingCard';
 
 import ViewResults from '../components/ViewResults';
+import { useNotifications } from '../context/NotificationContext';
 import { playPokerSound } from '../utils/PokerSounds';
 
 import './PokerTable.css';
@@ -353,6 +354,7 @@ function PokerSeat({
 
 
 function Table() {
+  const { gameChatUnread, setGameChatUnread } = useNotifications();
 
   const { tableId: joinCode } = useParams();
   const navigate = useNavigate();
@@ -510,6 +512,7 @@ function Table() {
           });
           setGameChatConnection({ gameId, status: 'Connected · live' });
         } else if (payload.type === 'game-chat-message' && payload.message?.id) {
+          setGameChatUnread((current) => current + 1);
           setGameChatMessages((current) => {
             const existing = current.gameId === gameId ? current.messages : [];
             return {
@@ -552,6 +555,10 @@ function Table() {
   useEffect(() => {
     chatMessagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [chatMessages]);
+
+  useEffect(() => {
+    setGameChatUnread(0);
+  }, [currentGameId, setGameChatUnread]);
 
 
 
@@ -832,6 +839,7 @@ function Table() {
     try {
       socket.send(JSON.stringify({ type: 'send-message', content: message }));
       setChatMessage('');
+      setGameChatUnread(0);
       setGameChatErrorState({
         gameId: currentGameId,
         message: '',
@@ -2401,7 +2409,17 @@ function Table() {
 
           <section className="stud-panel stud-chat-panel">
 
-            <h2>Chat</h2>
+            <h2>
+              Chat
+              {gameChatUnread > 0 && (
+                <span
+                  className="stud-chat-unread-badge"
+                  aria-label={`${gameChatUnread} unread chat messages`}
+                >
+                  {gameChatUnread > 99 ? '99+' : gameChatUnread}
+                </span>
+              )}
+            </h2>
 
 
 
