@@ -514,7 +514,7 @@ function AdEngagementView({ period, onPeriodChange }) {
       };
 
       const url = editingAdId
-        ? `${API_URL}/api/advertisements${editingAdId}`
+        ? `${API_URL}/api/advertisements/${editingAdId}`
         : `${API_URL}/api/advertisements`;
 
       const response = await fetch(url, {
