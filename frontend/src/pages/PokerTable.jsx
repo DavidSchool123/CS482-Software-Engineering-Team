@@ -71,15 +71,20 @@ function getPlayerAvatar(playerId) {
 
 
 const TABLE_BETS = {
-
   Low: 5,
-
   Medium: 10,
-
   High: 25,
-
 };
 
+const EMPTY_CHAT_MESSAGES = [];
+
+function mergeChatMessages(current, incoming) {
+  const messages = new Map(current.map((message) => [message.id, message]));
+  incoming.forEach((message) => messages.set(message.id, message));
+  return [...messages.values()]
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .slice(-50);
+}
 
 
 function EmptySeat({ position }) {
@@ -368,7 +373,20 @@ function Table() {
 
   const [chatMessage, setChatMessage] = useState('');
 
-  const [chatMessages, setChatMessages] = useState([]);
+  const [gameChatMessages, setGameChatMessages] = useState({
+    gameId: null,
+    messages: [],
+  });
+  const [gameChatConnection, setGameChatConnection] = useState({
+    gameId: null,
+    status: 'Waiting for a game',
+  });
+  const [gameChatErrorState, setGameChatErrorState] = useState({
+    gameId: null,
+    message: '',
+  });
+  const chatSocketRef = useRef(null);
+  const chatMessagesEndRef = useRef(null);
 
 
 
@@ -426,6 +444,114 @@ function Table() {
   const isSpectator =
 
     requestedSpectatorMode || table?.isPlayer === false;
+
+  const currentGameId = game?.gameId ? String(game.gameId) : null;
+  const chatMessages = gameChatMessages.gameId === currentGameId
+    ? gameChatMessages.messages
+    : EMPTY_CHAT_MESSAGES;
+  const gameChatStatus = !currentGameId
+    ? isSpectator
+      ? 'Players only'
+      : 'Waiting for a game'
+    : gameChatConnection.gameId === currentGameId
+      ? gameChatConnection.status
+      : 'Connecting…';
+  const gameChatError = gameChatErrorState.gameId === currentGameId
+    ? gameChatErrorState.message
+    : '';
+
+  useEffect(() => {
+    if (!game?.gameId || isSpectator) {
+      return undefined;
+    }
+
+    let active = true;
+    let retryDelay = 1000;
+    let retryTimer;
+    let socket;
+    const gameId = String(game.gameId);
+
+    function connect() {
+      if (!active) return;
+
+      const endpoint = new URL(API_URL);
+      endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+      endpoint.pathname = '/ws/game-chat';
+      endpoint.search = new URLSearchParams({
+        gameId,
+      }).toString();
+
+      socket = new WebSocket(endpoint.toString());
+      chatSocketRef.current = socket;
+
+      socket.onopen = () => {
+        retryDelay = 1000;
+        setGameChatConnection({ gameId, status: 'Loading chat…' });
+      };
+
+      socket.onmessage = (event) => {
+        let payload;
+        try {
+          payload = JSON.parse(event.data);
+        } catch (error) {
+          console.error('Received an invalid game chat event:', error);
+          return;
+        }
+
+        if (payload.type === 'chat-ready') {
+          setGameChatConnection({ gameId, status: 'Connected · live' });
+        } else if (payload.type === 'chat-history' && Array.isArray(payload.messages)) {
+          setGameChatMessages((current) => {
+            const existing = current.gameId === gameId ? current.messages : [];
+            return {
+              gameId,
+              messages: mergeChatMessages(existing, payload.messages),
+            };
+          });
+          setGameChatConnection({ gameId, status: 'Connected · live' });
+        } else if (payload.type === 'game-chat-message' && payload.message?.id) {
+          setGameChatMessages((current) => {
+            const existing = current.gameId === gameId ? current.messages : [];
+            return {
+              gameId,
+              messages: mergeChatMessages(existing, [payload.message]),
+            };
+          });
+          setGameChatErrorState({ gameId, message: '' });
+        } else if (payload.type === 'chat-error') {
+          setGameChatErrorState({
+            gameId,
+            message: payload.message || 'Chat could not send your message.',
+          });
+        }
+      };
+
+      socket.onclose = (event) => {
+        if (chatSocketRef.current === socket) chatSocketRef.current = null;
+        if (!active) return;
+        if (event.code === 4403 || event.code === 4404) {
+          setGameChatConnection({ gameId, status: 'Unavailable' });
+          return;
+        }
+
+        setGameChatConnection({ gameId, status: 'Reconnecting…' });
+        retryTimer = window.setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 10000);
+      };
+    }
+
+    connect();
+    return () => {
+      active = false;
+      window.clearTimeout(retryTimer);
+      if (chatSocketRef.current === socket) chatSocketRef.current = null;
+      socket?.close();
+    };
+  }, [game?.gameId, isSpectator]);
+
+  useEffect(() => {
+    chatMessagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+  }, [chatMessages]);
 
 
 
@@ -698,33 +824,25 @@ function Table() {
 
     event.preventDefault();
 
-
-
     const message = chatMessage.trim();
 
-    if (!message) return;
+    const socket = chatSocketRef.current;
+    if (!message || !socket || socket.readyState !== WebSocket.OPEN) return;
 
-
-
-    setChatMessages((current) => [
-
-      ...current,
-
-      { name: 'You', message },
-
-    ]);
-
-
-
-    setChatMessage('');
-
-
-
-    setGameNotice(
-
-      'Chat is a local preview only; messages are not sent to other players.'
-
-    );
+    try {
+      socket.send(JSON.stringify({ type: 'send-message', content: message }));
+      setChatMessage('');
+      setGameChatErrorState({
+        gameId: currentGameId,
+        message: '',
+      });
+    } catch (error) {
+      console.error('Unable to send a game chat message:', error);
+      setGameChatErrorState({
+        gameId: currentGameId,
+        message: 'Your message could not be sent. Please try again.',
+      });
+    }
 
   }
 
@@ -2305,19 +2423,24 @@ function Table() {
 
               ) : (
 
-                chatMessages.map((item, index) => (
+                chatMessages.map((item) => (
 
-                  <p key={`${item.name}-${index}`}>
+                  <p key={item.id}>
 
-                    <strong>{item.name}:</strong>{' '}
+                    <strong>
+                      {String(item.senderId) === String(me?.playerId)
+                        ? 'You'
+                        : item.senderName}:
+                    </strong>{' '}
 
-                    {item.message}
+                    {item.content}
 
                   </p>
 
                 ))
 
               )}
+              <div ref={chatMessagesEndRef} />
 
             </div>
 
@@ -2359,8 +2482,8 @@ function Table() {
 
                 placeholder="Type a message..."
 
-                maxLength={200}
-
+                maxLength={500}
+                disabled={!game?.gameId || isSpectator || gameChatStatus !== 'Connected · live'}
               />
 
 
@@ -2371,7 +2494,13 @@ function Table() {
 
                 aria-label="Add chat message"
 
-                title="Add local preview message"
+                title="Send message"
+                disabled={
+                  !game?.gameId ||
+                  isSpectator ||
+                  gameChatStatus !== 'Connected · live' ||
+                  !chatMessage.trim()
+                }
 
               >
 
@@ -2385,9 +2514,14 @@ function Table() {
 
             <p className="stud-chat-note">
 
-              Preview only — chat is not connected.
+              {gameChatStatus}
 
             </p>
+            {gameChatError && (
+              <p className="stud-chat-error" role="alert">
+                {gameChatError}
+              </p>
+            )}
 
           </section>
 
